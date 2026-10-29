@@ -107,11 +107,67 @@ class AppLauncher(LauncherABC):
 
         return True
         
+    @staticmethod
+    def _managed_windows_addon_available():
+        """Check whether the optional managed launcher is enabled in Kodi."""
+        try:
+            response = kodi.jsonrpc_query(
+                'Addons.GetAddons',
+                params={
+                    'installed': True,
+                    'enabled': True,
+                    'type': 'xbmc.python.script'
+                }
+            )
+            addons = response.get('result', {}).get('addons', [])
+            return any(
+                addon.get('addonid') == 'script.akl.managedlauncher'
+                for addon in addons
+            )
+        except Exception:
+            logger.exception('Managed launcher availability check failed')
+            return False
+
     def _builder_get_edit_options(self):
         options = super()._builder_get_edit_options()
         options[self._change_application] = 'Change application ({})'.format(self.launcher_settings['application'])
         options[self._change_launcher_arguments] = "Modify Arguments: '{0}'".format(self.launcher_settings['args'])
+        if self._managed_windows_addon_available():
+            managed = self.launcher_settings.get('managed_windows_launch', False)
+            status = 'Enabled' if managed else 'Disabled'
+            options[self._toggle_managed_windows_launch] = (
+                'Managed Windows Launch ({})'.format(status)
+            )
+
+            shortcut = self.launcher_settings.get(
+                'managed_exit_shortcut', 'Ctrl+Shift+X'
+            )
+            options[self._change_managed_exit_shortcut] = (
+                'Exit / Return to Kodi Shortcut ({})'.format(shortcut)
+            )
+
         return options
+
+    def _toggle_managed_windows_launch(self):
+        current = self.launcher_settings.get('managed_windows_launch', False)
+        self.launcher_settings['managed_windows_launch'] = not current
+
+    def _change_managed_exit_shortcut(self):
+        current = self.launcher_settings.get('managed_exit_shortcut', 'X')
+        shortcut = kodi.dialog_keyboard(
+            'Exit / Return to Kodi Shortcut',
+            text=current
+        )
+
+        if shortcut is None:
+            return
+
+        shortcut = shortcut.strip()
+        if not shortcut:
+            kodi.notify_warn('Exit shortcut cannot be empty')
+            return
+
+        self.launcher_settings['managed_exit_shortcut'] = shortcut
 
     def _change_application(self):
         current_application = self.launcher_settings['application']
@@ -151,6 +207,9 @@ class AppLauncher(LauncherABC):
     # ---------------------------------------------------------------------------------------------
     # Execution methods
     # ---------------------------------------------------------------------------------------------
+    def launch(self):
+        """Launch normally; AKL core handles optional managed routing."""
+        return super(AppLauncher, self).launch()
     def get_application(self) -> str:
         if 'application' not in self.launcher_settings:
             logger.error('LauncherABC::launch() No application argument defined')

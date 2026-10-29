@@ -110,6 +110,16 @@ def launch_rom(args: addons.AklAddonArguments):
             execution_settings=execution_settings,
             entity_type=args.get_entity_type())
 
+        # Optional context supplied only for managed Windows launches.
+        launcher.managed_launch_id = getattr(
+            args.args, 'managed_launch_id', None
+        )
+
+        if launcher.managed_launch_id is not None:
+            import xbmcvfs
+            launcher.managed_akl_addon_data_dir = xbmcvfs.translatePath(
+                'special://profile/addon_data/plugin.program.akl/'
+            )
         launcher.launch()
     except Exception as e:
         logger.error('Exception while executing ROM', exc_info=e)
