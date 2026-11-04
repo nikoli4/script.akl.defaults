@@ -1,3 +1,9 @@
+## 1.4.8
+
+- Added Managed Windows Launcher integration to default launcher configuration.
+- Improved launcher setup and configuration handling for managed launches.
+- Updated AKL Revival release metadata.
+
 ## 1.4.7
 
 - Improved scanning of extracted PlayStation 3 disc-folder games.
