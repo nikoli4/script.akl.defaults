@@ -68,6 +68,9 @@ def run_plugin():
         configure_scanner(addon_args)
     elif addon_args.get_command() == addons.AklAddonArguments.SCRAPE:
         run_scraper(addon_args)
+    elif addon_args.get_command() == addons.AklAddonArguments.SCRAPE_BULK:
+        from akl.bulk_provider import run_bulk_scraper_with_outcome
+        run_bulk_scraper_with_outcome(addon_args, None)
     elif addon_args.args.cmd == "update-settings":
         # Capabilities are statically declared in resources/settings.xml.
         logger.info("Default addon settings are already defined.")
@@ -178,15 +181,43 @@ def scan_for_roms(args: addons.AklAddonArguments):
         scanner.scanned_roms = []
         scanner.marked_dead_roms = []
 
-        scanner.scan(suppress_empty_warning=is_setup_wizard)
-        progress_dialog.endProgress()
+        try:
+            scan_succeeded = scanner.scan(suppress_empty_warning=is_setup_wizard)
+        except Exception:
+            logger.exception('ROM folder scan raised an exception.')
+            scan_succeeded = False
+        finally:
+            try:
+                progress_dialog.endProgress()
+            except Exception:
+                logger.exception('ROM folder scan progress cleanup failed.')
+                scan_succeeded = False
+
+        if scan_succeeded is not True:
+            logger.warning('ROM folder scan canceled or failed. No ROM changes submitted.')
+            kodi.notify_warn('ROM scan did not complete. Existing games preserved.')
+
+            scan_operation_id = args.get_scan_operation_id()
+            if scan_operation_id is not None:
+                try:
+                    scanner.report_scan_failure(scan_operation_id)
+                except Exception:
+                    logger.exception('Failed to report ROM folder scan failure to AKL.')
+
+            return
 
         logger.debug('scan_for_roms(): Finished scanning')
 
         amount_dead = scanner.amount_of_dead_roms()
         if amount_dead > 0:
-            logger.info(f'scan_for_roms(): {amount_dead} roms marked as dead')
-            scanner.remove_dead_roms()
+            logger.warning(
+                f'scan_for_roms(): {amount_dead} missing ROM records detected; '
+                'preserving them pending explicit cleanup.'
+            )
+            kodi.notify_warn(
+                f'{amount_dead} missing games detected. '
+                'Existing AKL records were preserved.'
+            )
 
         amount_scanned = scanner.amount_of_scanned_roms()
 
@@ -266,7 +297,9 @@ def scan_for_roms(args: addons.AklAddonArguments):
 
     # Always report the result back to AKL. An empty result is important
     # during Setup Wizard because it allows wizard continuation.
-    scanner.store_scanned_roms()
+    scanner.store_scanned_roms(
+        scan_operation_id=args.get_scan_operation_id()
+    )
 
     if scanner.amount_of_scanned_roms() > 0:
         kodi.notify('ROMs scanning done')

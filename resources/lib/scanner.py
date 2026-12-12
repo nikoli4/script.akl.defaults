@@ -113,7 +113,7 @@ class RomFolderScanner(RomScannerStrategy):
         return self.scanner_settings['ignore_bios'] if 'ignore_bios' in self.scanner_settings else True
     
     def supports_multidisc(self) -> bool:
-        return self.scanner_settings['multidisc']
+        return self.scanner_settings.get('multidisc', False)
 
     def configuration_get_extensions_from_platform(self, input, item_key, scanner_settings):
         if input:
@@ -203,13 +203,13 @@ class RomFolderScanner(RomScannerStrategy):
         return True
 
     def _configure_get_edit_options(self) -> dict:
-        recursive_scan_str = 'ON' if self.scanner_settings['scan_recursive'] else 'OFF'
-        multidisc_str = 'ON' if self.scanner_settings['multidisc'] else 'OFF'
-        bios_str = 'ON' if self.scanner_settings['ignore_bios'] else 'OFF'
+        recursive_scan_str = 'ON' if self.scan_recursive() else 'OFF'
+        multidisc_str = 'ON' if self.supports_multidisc() else 'OFF'
+        bios_str = 'ON' if self.ignore_bios() else 'OFF'
 
         options = collections.OrderedDict()
-        options[self._change_rompath] = 'Change ROMs path ({})'.format(self.scanner_settings['rompath'])
-        options[self._change_rom_ext] = "Modify ROM extensions: '{0}'".format(self.scanner_settings['romext'])
+        options[self._change_rompath] = 'Change ROMs path ({})'.format(self.scanner_settings.get('rompath', 'Not configured'))
+        options[self._change_rom_ext] = "Modify ROM extensions: '{0}'".format(self.scanner_settings.get('romext', ''))
         options[self._change_recursive_scan] = "Recursive scan: '{0}'".format(recursive_scan_str)
         options[self._change_multidisc] = "Multidisc ROM support (now {0})".format(multidisc_str)
         options[self._change_ignore_bios] = "Ignore any BIOS file (now {0})".format(bios_str)
@@ -217,7 +217,7 @@ class RomFolderScanner(RomScannerStrategy):
         return options
 
     def _change_rompath(self):
-        current_path = self.scanner_settings['rompath']
+        current_path = self.scanner_settings.get('rompath', '')
         selected_path = kodi.browse(0, 'Select Files path', 'files', preselected_path=current_path)
 
         if selected_path is None or selected_path == current_path:
@@ -226,7 +226,7 @@ class RomFolderScanner(RomScannerStrategy):
         self.scanner_settings['rompath'] = selected_path
 
     def _change_rom_ext(self):
-        exts = self.scanner_settings['romext']
+        exts = self.scanner_settings.get('romext', '')
         exts = kodi.dialog_keyboard('Edit ROM extensions, use "|" as separator. (e.g lnk|cbr)', text=exts)
 
         if exts is None:
@@ -234,15 +234,15 @@ class RomFolderScanner(RomScannerStrategy):
         self.scanner_settings['romext'] = exts
 
     def _change_recursive_scan(self):
-        current_state = self.scanner_settings['scan_recursive']
+        current_state = self.scan_recursive()
         self.scanner_settings['scan_recursive'] = not current_state
 
     def _change_multidisc(self):
-        current_state = self.scanner_settings['multidisc']
+        current_state = self.supports_multidisc()
         self.scanner_settings['multidisc'] = not current_state
 
     def _change_ignore_bios(self):
-        current_state = self.scanner_settings['ignore_bios']
+        current_state = self.ignore_bios()
         self.scanner_settings['ignore_bios'] = not current_state
 
     # ---------------------------------------------------------------------------------------------
@@ -250,6 +250,25 @@ class RomFolderScanner(RomScannerStrategy):
     # ---------------------------------------------------------------------------------------------
     # ~~~ Scan for new files (*.*) and put them in a list ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
     def _getCandidates(self, launcher_report: report.Reporter) -> typing.List[ROMCandidateABC]:
+        configured_path = self.scanner_settings.get('rompath')
+        configured_extensions = self.scanner_settings.get('romext')
+
+        if not isinstance(configured_path, str) or not configured_path.strip():
+            raise ValueError(
+                'Folder scanner has no configured ROM directory.'
+            )
+
+        if (
+            not isinstance(configured_extensions, str)
+            or not any(
+                extension.strip()
+                for extension in configured_extensions.split('|')
+            )
+        ):
+            raise ValueError(
+                'Folder scanner has no configured ROM extensions.'
+            )
+
         self.progress_dialog.startProgress('Scanning and caching files in ROM path ...')
         files = []
         
@@ -382,6 +401,13 @@ class RomFolderScanner(RomScannerStrategy):
                 )
 
             if ps3_disc_folder_source or is_ps3_platform:
+                # Exclude supplemental files from PS3 disc folders.
+                # Preserve standalone PKG and ISO game support.
+                normalized_rom_path = ROM_file.getPath().replace('\\', '/').rstrip('/').lower()
+                if '/ps3_extra/' in normalized_rom_path:
+                    launcher_report.write('  PS3 source: supplemental PS3_EXTRA file. Skipping file.')
+                    continue
+
                 if ROM_file.getExt().lower() == '.bin':
                     normalized_rom_path = ROM_file.getPath().replace('\\', '/').rstrip('/').lower()
                     if not normalized_rom_path.endswith('/ps3_game/usrdir/eboot.bin'):

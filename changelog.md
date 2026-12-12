@@ -1,3 +1,14 @@
+## 1.4.9
+
+- Added local-file bulk scraping support.
+- Improved ROM folder scanning reliability.
+- Preserved existing ROM records during failed or cancelled scans.
+- Changed missing ROM handling to require explicit cleanup rather than automatic removal during scanning.
+- Added tracked scan completion and failure reporting.
+- Improved PlayStation 3 game file detection.
+- Improved compatibility with missing multidisc scanner settings.
+- Updated the AKL Library Module dependency to 1.4.6.
+
 ## 1.4.8
 
 - Added Managed Windows Launcher integration to default launcher configuration.
