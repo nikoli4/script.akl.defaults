@@ -23,7 +23,7 @@ import re
 import collections
 
 # --- AKL packages ---
-from akl import report, api, platforms
+from akl import report, api, platforms, rom_recognition
 from akl.utils import io, kodi
 
 from akl.scanners import RomScannerStrategy, ROMCandidateABC, MultiDiscInfo
@@ -341,8 +341,8 @@ class RomFolderScanner(RomScannerStrategy):
         # treat it as a PS3 disc-folder source and only accept those EBOOT.BIN files
         # as BIN ROM candidates. This keeps the generic scanner behavior unchanged
         # for every source that does not contain the RPCS3 disc-folder structure.
-        ps3_disc_folder_source = any(
-            c.file.getPath().replace('\\', '/').rstrip('/').lower().endswith('/ps3_game/usrdir/eboot.bin')
+        ps3_disc_folder_source = rom_recognition.has_ps3_disc_folder_structure(
+            c.file.getPath()
             for c in candidates
             if isinstance(c, ROMFileCandidate)
         )
@@ -377,8 +377,7 @@ class RomFolderScanner(RomScannerStrategy):
             # PS3_GAME/USRDIR/EBOOT.BIN even though generic BIN files should
             # not be included in the source's ROM extension list.
             if ps3_disc_folder_source and ROM_file.getExt().lower() == '.bin':
-                normalized_rom_path = ROM_file.getPath().replace('\\', '/').rstrip('/').lower()
-                if normalized_rom_path.endswith('/ps3_game/usrdir/eboot.bin'):
+                if rom_recognition.is_canonical_ps3_eboot(ROM_file.getPath()):
                     launcher_report.write(
                         '  PS3 disc-folder EBOOT.BIN detected. Accepting as ROM.'
                     )
@@ -400,19 +399,20 @@ class RomFolderScanner(RomScannerStrategy):
                     and platform_info.compact_name == 'ps3'
                 )
 
-            if ps3_disc_folder_source or is_ps3_platform:
-                # Exclude supplemental files from PS3 disc folders.
-                # Preserve standalone PKG and ISO game support.
-                normalized_rom_path = ROM_file.getPath().replace('\\', '/').rstrip('/').lower()
-                if '/ps3_extra/' in normalized_rom_path:
-                    launcher_report.write('  PS3 source: supplemental PS3_EXTRA file. Skipping file.')
-                    continue
+            recognition = rom_recognition.recognize_ps3_path(
+                ROM_file.getPath(),
+                ROM_file.getExt(),
+                ps3_disc_folder_source=ps3_disc_folder_source,
+                is_ps3_platform=is_ps3_platform,
+            )
 
-                if ROM_file.getExt().lower() == '.bin':
-                    normalized_rom_path = ROM_file.getPath().replace('\\', '/').rstrip('/').lower()
-                    if not normalized_rom_path.endswith('/ps3_game/usrdir/eboot.bin'):
-                        launcher_report.write('  PS3 source: unrelated BIN file. Skipping file.')
-                        continue
+            if recognition == rom_recognition.PS3_SUPPLEMENTAL:
+                launcher_report.write('  PS3 source: supplemental PS3_EXTRA file. Skipping file.')
+                continue
+
+            if recognition == rom_recognition.PS3_UNRELATED_BIN:
+                launcher_report.write('  PS3 source: unrelated BIN file. Skipping file.')
+                continue
                         
             # --- Check if ROM belongs to a multidisc set ---
             self.progress_dialog.updateMessage('{}\nChecking if ROM belongs to multidisc set..'.format(file_text))

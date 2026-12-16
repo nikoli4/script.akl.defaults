@@ -5,7 +5,9 @@
 - Preserved existing ROM records during failed or cancelled scans.
 - Changed missing ROM handling to require explicit cleanup rather than automatic removal during scanning.
 - Added tracked scan completion and failure reporting.
-- Improved PlayStation 3 game file detection.
+- Improved PlayStation 3 game file detection using the shared ROM recognition rules.
+- Preserved support for canonical EBOOT.BIN launch paths and standalone PS3 ISO and PKG games while excluding supplemental PS3_EXTRA content.
+- Corrected local-file scraper settings handling to preserve configured metadata and artwork overwrite preferences.
 - Improved compatibility with missing multidisc scanner settings.
 - Updated the AKL Library Module dependency to 1.4.6.
 

@@ -337,8 +337,6 @@ def run_scraper(args: addons.AklAddonArguments):
     settings.search_term_mode = constants.SCRAPE_AUTOMATIC
     settings.game_selection_mode = constants.SCRAPE_AUTOMATIC
     settings.asset_selection_mode = constants.SCRAPE_AUTOMATIC
-    settings.overwrite_existing_assets = constants.SCRAPE_AUTOMATIC
-    settings.overwrite_existing_meta = constants.SCRAPE_AUTOMATIC
 
     if settings.scrape_metadata_policy != constants.SCRAPE_ACTION_NONE:
         settings.scrape_metadata_policy = constants.SCRAPE_POLICY_LOCAL_ONLY
